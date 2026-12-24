@@ -1,0 +1,32 @@
+name: build
+on:
+  push:
+    branches: [pilot]
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - name: build (variant from variant.txt makes the test scenarios)
+        run: |
+          set -euo pipefail
+          V=$(tr -d '[:space:]' < variant.txt)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          case "$V" in wrongpkg) export PKG=cz.evil.app;; debuggable) export DEBUGGABLE=1;; esac
+          bash build.sh
+          mkdir art; cp out/app-unsigned.apk art/
+          if [ "$V" = tamper ]; then   # a malicious build workflow injecting content that the source does not produce
+            rm -rf t x.apk; mkdir t; (cd t; unzip -q ../art/app-unsigned.apk; echo injected > evil.txt; zip -q -X -r ../x.apk .); "$BT/zipalign" -f -p 4 x.apk art/app-unsigned.apk
+          fi
+          if [ "$V" = signed ]; then   # an artifact that is already signed with some other key
+            keytool -genkeypair -alias a -keyalg RSA -keysize 2048 -validity 5 -storetype PKCS12 -keystore k.p12 -storepass password1 -dname CN=x >/dev/null 2>&1
+            "$BT/apksigner" sign --ks k.p12 --ks-pass pass:password1 --out s.apk art/app-unsigned.apk; mv s.apk art/app-unsigned.apk
+          fi
+          [ "$V" = extra ] && echo x > art/extra.txt || true
+          (cd art; sha256sum app-unsigned.apk > SHA256SUMS.txt); printf '%s\n' "$GITHUB_SHA" > art/COMMIT.txt
+          sha256sum art/app-unsigned.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: unsigned-apk, path: art, retention-days: 7, if-no-files-found: error }
