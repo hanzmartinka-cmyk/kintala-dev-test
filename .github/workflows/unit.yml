@@ -1,0 +1,20 @@
+name: unit-safe-unzip
+on: { push: { branches: [unit] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - run: |
+          mkdir z && python3 t/mk.py z
+          fail=0
+          exp(){ # name want(accept|refuse) maxbytes
+            rm -rf "o_$1"
+            if python3 t/safe_unzip.py "z/$1.zip" "o_$1" "$3" a.apk SHA256SUMS.txt COMMIT.txt 2>/tmp/e; then got=accept; else got=refuse; fi
+            if [ "$got" = "$2" ]; then echo "PASS  $1 -> $got $(head -c 60 /tmp/e)"; else echo "FAIL  $1 -> $got (wanted $2)"; fail=1; fi; }
+          exp good accept 100000; exp traversal refuse 100000; exp symlink refuse 100000; exp extra refuse 100000; exp subdir refuse 100000
+          exp missing refuse 100000; exp dup refuse 100000; exp big refuse 1000
+          [ -s o_good/a.apk ] && echo "PASS  good archive extracted by name" || { echo FAIL extraction; fail=1; }
+          exit $fail
