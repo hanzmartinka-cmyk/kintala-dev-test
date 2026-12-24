@@ -1,1 +1,1 @@
-debuggable
+signed
